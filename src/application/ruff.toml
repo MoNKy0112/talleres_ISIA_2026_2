@@ -12,3 +12,8 @@ ban-relative-imports = "parents"
 "typer" = { msg = "Application code must not depend on CLI frameworks." }
 "sqlite3" = { msg = "Application code must not depend on database drivers." }
 "psycopg" = { msg = "Application code must not depend on database drivers." }
+"mcp" = { msg = "Application code must use ports, not MCP integrations." }
+"langgraph" = { msg = "Application code must use ports, not LangGraph integrations." }
+"langchain_core" = { msg = "Application code must use ports, not LangChain integrations." }
+"langchain_google_genai" = { msg = "Application code must use ports, not provider integrations." }
+"pgvector" = { msg = "Application code must use ports, not vector database integrations." }

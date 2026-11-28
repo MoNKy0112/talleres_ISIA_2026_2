@@ -3,14 +3,20 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import secrets
+import sys
 
-from src.application.ports import IncidentRepositoryPort
+from src.application.ports import (
+    DuplicateDetectorPort,
+    IncidentRepositoryPort,
+    IncidentSemanticSearchPort,
+)
 from src.domain.models import (
     OPEN_DUPLICATE_STATUSES,
     Incident,
     IncidentStatus,
     RecommendedTeam,
     SLAEvaluation,
+    SimilarIncidentMatch,
     SeverityLevel,
     TriageResult,
 )
@@ -70,8 +76,15 @@ class ActiveIncidentsSummary:
 class IncidentService:
     """Coordina casos de uso sin depender de una interfaz concreta."""
 
-    def __init__(self, repository: IncidentRepositoryPort | None = None) -> None:
+    def __init__(
+        self,
+        repository: IncidentRepositoryPort | None = None,
+        semantic_store: IncidentSemanticSearchPort | None = None,
+        duplicate_detector: DuplicateDetectorPort | None = None,
+    ) -> None:
         self._repository = repository
+        self._semantic_store = semantic_store
+        self._duplicate_detector = duplicate_detector
 
     def check_health(self) -> bool:
         """Comprueba conectividad sin fallar si el puerto no fue configurado."""
@@ -122,11 +135,22 @@ class IncidentService:
                 raise ValidationError("No fue posible generar un incident_id único.")
 
         classification = classify_incident_report(assigned_id, raw_text)
-        duplicates = self._repository.find_open_duplicates(
-            duplicate_group_key=classification.duplicate_group_key,
-            open_statuses=OPEN_DUPLICATE_STATUSES,
-            exclude_incident_id=assigned_id,
-        )
+        duplicate_result = None
+        if self._duplicate_detector is not None:
+            duplicate_result = self._duplicate_detector.detect_open_duplicates(
+                incident_id=assigned_id,
+                title=title,
+                raw_text=raw_text,
+                duplicate_group_key=classification.duplicate_group_key,
+            )
+            duplicate_ids = duplicate_result.duplicate_of
+        else:
+            duplicates = self._repository.find_open_duplicates(
+                duplicate_group_key=classification.duplicate_group_key,
+                open_statuses=OPEN_DUPLICATE_STATUSES,
+                exclude_incident_id=assigned_id,
+            )
+            duplicate_ids = [item.incident_id for item in duplicates]
         incident = Incident(
             incident_id=assigned_id,
             title=title,
@@ -139,7 +163,20 @@ class IncidentService:
             raw_text=raw_text,
         )
         self._repository.save_incident(incident)
-        duplicate_ids = [item.incident_id for item in duplicates]
+        if self._semantic_store is not None:
+            try:
+                self._semantic_store.index_incident(
+                    incident_id=incident.incident_id,
+                    title=incident.title,
+                    raw_text=raw_text,
+                    component=incident.component,
+                    status=incident.status,
+                )
+            except Exception as exc:
+                sys.stderr.write(
+                    "Warning: no se pudo indexar el incidente "
+                    f"{incident.incident_id} en búsqueda semántica: {exc}\n"
+                )
         return IncidentCreatedResult(
             incident_id=incident.incident_id,
             title=incident.title,
@@ -152,9 +189,39 @@ class IncidentService:
             consistency_ratio=classification.consistency_ratio,
             status=incident.status,
             created_at=incident.created_at,
-            is_duplicate=bool(duplicate_ids),
+            is_duplicate=(
+                duplicate_result.is_duplicate
+                if duplicate_result is not None
+                else bool(duplicate_ids)
+            ),
             duplicate_of=duplicate_ids,
         )
+
+    def search_similar_incidents(
+        self,
+        query: str,
+        limit: int = 5,
+        only_open: bool = True,
+    ) -> list[SimilarIncidentMatch]:
+        """Busca incidentes semánticamente similares sin mutar persistencia."""
+        if not isinstance(query, str) or not query.strip():
+            raise ValidationError("query debe ser un string no vacío.")
+        if not isinstance(limit, int) or limit <= 0:
+            raise ValidationError("limit debe ser un entero mayor que cero.")
+        if self._semantic_store is None:
+            raise ValidationError(
+                "El store de búsqueda semántica no está configurado."
+            )
+        try:
+            return self._semantic_store.search_similar(
+                query_text=query,
+                limit=limit,
+                only_open=only_open,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"No fue posible completar la búsqueda semántica: {exc}"
+            ) from exc
 
     def evaluate_incident_sla(
         self, incident_id: str, reference_time: datetime | None = None

@@ -296,11 +296,15 @@ def test_container_runtime_files_define_required_image_and_orchestration() -> No
     for ignored in (".venv/", "__pycache__/", ".git/", ".env", "tests/"):
         assert ignored in dockerignore
     assert "services:" in compose
-    assert "postgres:16-alpine" in compose
+    assert "pgvector/pgvector:pg16" in compose
     assert "pg_isready" in compose
     assert "condition: service_healthy" in compose
     assert "@db:5432/" in compose
+    assert '"5432:5432"' in compose
     assert '"8000:8000"' in compose
+    assert "GEMINI_API_KEY" in compose
+    assert "GEMINI_MODEL" in compose
+    assert "GEMINI_EMBEDDING_MODEL" in compose
     assert '"--host", "0.0.0.0"' in dockerfile
     assert "127.0.0.1:8000/health" in compose
     assert "/health" in compose

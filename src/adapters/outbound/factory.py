@@ -2,9 +2,15 @@
 
 import os
 
-from src.adapters.outbound.sqlite_repository import SQLiteIncidentRepository
+from src.adapters.outbound.langgraph_duplicate_detector import (
+    HeuristicDuplicateDetector,
+    LangGraphDuplicateDetector,
+)
 from src.adapters.outbound.postgres_repository import PostgresIncidentRepository
+from src.adapters.outbound.pgvector_semantic_store import PgVectorIncidentSemanticStore
+from src.adapters.outbound.sqlite_repository import SQLiteIncidentRepository
 from src.application.ports import IncidentRepositoryPort
+from src.application.services import IncidentService
 
 
 def create_repository(database_url: str | None = None) -> IncidentRepositoryPort:
@@ -23,3 +29,33 @@ def create_repository(database_url: str | None = None) -> IncidentRepositoryPort
     if database_path.startswith("//"):
         database_path = database_path[1:]
     return SQLiteIncidentRepository(database_path)
+
+
+def create_incident_service(database_url: str | None = None) -> IncidentService:
+    """Compose repositories and optional semantic capabilities for the service."""
+    url = database_url if database_url is not None else os.getenv(
+        "DATABASE_URL", "sqlite:///:memory:"
+    )
+    repository = create_repository(url)
+    heuristic_detector = HeuristicDuplicateDetector(repository)
+
+    if url.startswith(("postgresql://", "postgres://")):
+        api_key = os.getenv("GEMINI_API_KEY")
+        if api_key:
+            semantic_store = PgVectorIncidentSemanticStore(url)
+            detector = LangGraphDuplicateDetector(
+                semantic_store,
+                heuristic_detector,
+                model_name=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+                api_key=api_key,
+            )
+            return IncidentService(
+                repository,
+                semantic_store=semantic_store,
+                duplicate_detector=detector,
+            )
+
+    return IncidentService(
+        repository,
+        duplicate_detector=heuristic_detector,
+    )

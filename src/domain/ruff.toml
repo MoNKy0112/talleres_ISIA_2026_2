@@ -13,3 +13,9 @@ ban-relative-imports = "parents"
 "typer" = { msg = "Domain code must not depend on CLI frameworks." }
 "sqlite3" = { msg = "Domain code must not depend on database drivers." }
 "psycopg" = { msg = "Domain code must not depend on database drivers." }
+"mcp" = { msg = "Domain code must not depend on MCP integrations." }
+"langgraph" = { msg = "Domain code must not depend on LangGraph integrations." }
+"langchain_core" = { msg = "Domain code must not depend on LangChain integrations." }
+"langchain_google_genai" = { msg = "Domain code must not depend on provider integrations." }
+"pgvector" = { msg = "Domain code must not depend on vector database integrations." }
+
