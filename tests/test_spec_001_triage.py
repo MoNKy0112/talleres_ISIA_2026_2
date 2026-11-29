@@ -34,7 +34,11 @@ def test_critical_payment_outage_is_triaged_over_http(client: TestClient) -> Non
         "recommended_team",
         "duplicate_group_key",
         "consistency_ratio",
+        "strategy",
+        "similar_incident_ids",
     }
+    assert result["strategy"] == "heuristic_fallback"
+    assert result["similar_incident_ids"] == []
 
 
 def test_individual_account_lockout_mentioning_today_is_not_p0(

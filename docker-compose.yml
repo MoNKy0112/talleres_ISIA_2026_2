@@ -1,12 +1,14 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-incidentops}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-incidentops-local}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-incidentops}
       POSTGRES_DB: ${POSTGRES_DB:-incidentops}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
     healthcheck:
       test:
         - CMD-SHELL
@@ -21,7 +23,10 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-incidentops}:${POSTGRES_PASSWORD:-incidentops-local}@db:5432/${POSTGRES_DB:-incidentops}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-incidentops}:${POSTGRES_PASSWORD:-incidentops}@db:5432/${POSTGRES_DB:-incidentops}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-}
     ports:
       - "8000:8000"
     depends_on:

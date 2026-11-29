@@ -65,3 +65,28 @@ class TriageResult:
     recommended_team: RecommendedTeam
     duplicate_group_key: str
     consistency_ratio: float = 1.0
+    strategy: str = "heuristic"
+    similar_incident_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SimilarIncidentMatch:
+    """Coincidencia de búsqueda semántica contra un incidente indexado."""
+
+    incident_id: str
+    title: str
+    component: str
+    status: IncidentStatus
+    similarity_score: float
+    snippet: str
+
+
+@dataclass(frozen=True)
+class DuplicateDetectionResult:
+    """Resultado de evaluar posibles duplicados activos de un incidente."""
+
+    is_duplicate: bool
+    duplicate_of: list[str]
+    strategy: str
+    rationale: str
+    candidate_ids: list[str]

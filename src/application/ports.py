@@ -2,7 +2,21 @@
 
 from typing import Protocol, runtime_checkable
 
-from src.domain.models import Incident, IncidentStatus
+from src.domain.models import (
+    DuplicateDetectionResult,
+    Incident,
+    IncidentStatus,
+    SimilarIncidentMatch,
+    TriageResult,
+)
+
+
+@runtime_checkable
+class TriageClassifierPort(Protocol):
+    """Contrato para clasificadores sustituibles de reportes de incidentes."""
+
+    def classify(self, incident_id: str, raw_text: str) -> TriageResult:
+        """Clasifica un reporte sin decidir la política de uso de persistencia."""
 
 
 @runtime_checkable
@@ -33,3 +47,42 @@ class IncidentRepositoryPort(Protocol):
 
     def check_health(self) -> bool:
         """Indica si el repositorio puede atender consultas."""
+
+
+@runtime_checkable
+class IncidentSemanticSearchPort(Protocol):
+    """Contrato para indexar incidentes y buscar reportes semánticamente similares."""
+
+    def index_incident(
+        self,
+        incident_id: str,
+        title: str,
+        raw_text: str,
+        component: str,
+        status: IncidentStatus,
+    ) -> None:
+        """Crea o actualiza el embedding y sus metadatos persistidos."""
+
+    def search_similar(
+        self,
+        query_text: str,
+        limit: int = 5,
+        only_open: bool = True,
+        exclude_incident_id: str | None = None,
+        min_similarity: float = 0.45,
+    ) -> list[SimilarIncidentMatch]:
+        """Devuelve coincidencias ordenadas por similitud coseno descendente."""
+
+
+@runtime_checkable
+class DuplicateDetectorPort(Protocol):
+    """Contrato para detectar duplicados entre incidentes todavía abiertos."""
+
+    def detect_open_duplicates(
+        self,
+        incident_id: str,
+        title: str,
+        raw_text: str,
+        duplicate_group_key: str,
+    ) -> DuplicateDetectionResult:
+        """Evalúa si el reporte coincide con incidentes abiertos indexados."""

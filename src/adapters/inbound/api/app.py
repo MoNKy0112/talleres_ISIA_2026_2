@@ -15,7 +15,7 @@ from src.adapters.inbound.api.schemas import (
     TriageRequest,
     TriageResponse,
 )
-from src.adapters.outbound.factory import create_repository
+from src.adapters.outbound.factory import create_incident_service
 from src.application.services import (
     IncidentNotFoundError,
     IncidentService,
@@ -25,7 +25,9 @@ from src.application.services import (
 
 def create_app(service: IncidentService | None = None) -> FastAPI:
     """Construye la API; permite inyectar el caso de uso en pruebas."""
-    incident_service = service or IncidentService(create_repository())
+    incident_service = (
+        service if service is not None else create_incident_service()
+    )
     api = FastAPI(title="IncidentOps API")
 
     @api.get(
@@ -109,7 +111,10 @@ def create_app(service: IncidentService | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=422, detail={"message": str(exc)}
             ) from exc
-        return IncidentCreatedResponse.model_validate(asdict(result))
+        payload = asdict(result)
+        payload["triage_strategy"] = payload.pop("strategy")
+        payload["similar_incident_ids"] = list(result.similar_incident_ids)
+        return IncidentCreatedResponse.model_validate(payload)
 
     @api.get(
         "/api/v1/incidents/{incident_id}/sla",

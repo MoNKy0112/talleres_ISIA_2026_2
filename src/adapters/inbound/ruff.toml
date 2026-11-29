@@ -10,3 +10,10 @@ ban-relative-imports = "parents"
 "sqlite3" = { msg = "Inbound adapters must use the outbound factory, not database drivers." }
 "psycopg" = { msg = "Inbound adapters must use the outbound factory, not database drivers." }
 "src.adapters.outbound.sqlite_repository" = { msg = "Inbound adapters must not depend on a concrete repository." }
+"langgraph" = { msg = "Inbound adapters must use the outbound factory, not LangGraph integrations." }
+"langchain_core" = { msg = "Inbound adapters must use the outbound factory, not LangChain integrations." }
+"langchain_google_genai" = { msg = "Inbound adapters must use the outbound factory, not provider integrations." }
+"pgvector" = { msg = "Inbound adapters must use the outbound factory, not vector database integrations." }
+"src.adapters.outbound.pgvector_semantic_store" = { msg = "Inbound adapters must compose concrete outbound adapters through src.adapters.outbound.factory." }
+"src.adapters.outbound.langgraph_duplicate_detector" = { msg = "Inbound adapters must compose concrete outbound adapters through src.adapters.outbound.factory." }
+"src.adapters.outbound.langgraph_triage_agent" = { msg = "Inbound adapters must compose concrete outbound adapters through src.adapters.outbound.factory." }
