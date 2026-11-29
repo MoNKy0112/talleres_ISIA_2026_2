@@ -9,6 +9,7 @@ from src.application.ports import (
     DuplicateDetectorPort,
     IncidentRepositoryPort,
     IncidentSemanticSearchPort,
+    TriageClassifierPort,
 )
 from src.domain.models import (
     OPEN_DUPLICATE_STATUSES,
@@ -49,6 +50,8 @@ class IncidentCreatedResult:
     created_at: datetime
     is_duplicate: bool
     duplicate_of: list[str]
+    strategy: str = "heuristic"
+    similar_incident_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,10 +84,12 @@ class IncidentService:
         repository: IncidentRepositoryPort | None = None,
         semantic_store: IncidentSemanticSearchPort | None = None,
         duplicate_detector: DuplicateDetectorPort | None = None,
+        triage_classifier: TriageClassifierPort | None = None,
     ) -> None:
         self._repository = repository
         self._semantic_store = semantic_store
         self._duplicate_detector = duplicate_detector
+        self._triage_classifier = triage_classifier
 
     def check_health(self) -> bool:
         """Comprueba conectividad sin fallar si el puerto no fue configurado."""
@@ -98,8 +103,8 @@ class IncidentService:
         if not isinstance(raw_text, str) or not raw_text.strip():
             raise ValidationError("raw_text debe ser un string no vacío.")
 
-        # Validar contenido vacío sin alterar el texto que recibe el dominio.
-        return classify_incident_report(incident_id, raw_text)
+        # Validate blank content without altering the text received by the classifier.
+        return self._classify_incident_report(incident_id, raw_text)
 
     def create_incident(
         self,
@@ -134,7 +139,7 @@ class IncidentService:
             if assigned_id is None:
                 raise ValidationError("No fue posible generar un incident_id único.")
 
-        classification = classify_incident_report(assigned_id, raw_text)
+        classification = self._classify_incident_report(assigned_id, raw_text)
         duplicate_result = None
         if self._duplicate_detector is not None:
             duplicate_result = self._duplicate_detector.detect_open_duplicates(
@@ -195,7 +200,17 @@ class IncidentService:
                 else bool(duplicate_ids)
             ),
             duplicate_of=duplicate_ids,
+            strategy=classification.strategy,
+            similar_incident_ids=classification.similar_incident_ids,
         )
+
+    def _classify_incident_report(
+        self, incident_id: str, raw_text: str
+    ) -> TriageResult:
+        """Use the injected classifier or the deterministic compatibility path."""
+        if self._triage_classifier is not None:
+            return self._triage_classifier.classify(incident_id, raw_text)
+        return classify_incident_report(incident_id, raw_text)
 
     def search_similar_incidents(
         self,

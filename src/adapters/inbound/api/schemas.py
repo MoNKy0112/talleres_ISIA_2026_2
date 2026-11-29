@@ -27,6 +27,8 @@ class TriageResponse(BaseModel):
     recommended_team: RecommendedTeam
     duplicate_group_key: str
     consistency_ratio: float
+    strategy: str
+    similar_incident_ids: list[str]
 
 
 class HealthResponse(BaseModel):
@@ -91,6 +93,8 @@ class IncidentCreatedResponse(BaseModel):
     created_at: datetime
     is_duplicate: bool
     duplicate_of: list[str]
+    triage_strategy: str
+    similar_incident_ids: list[str]
 
 
 class SLAEvaluationResponse(BaseModel):

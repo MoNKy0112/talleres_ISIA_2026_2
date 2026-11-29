@@ -65,6 +65,8 @@ class TriageResult:
     recommended_team: RecommendedTeam
     duplicate_group_key: str
     consistency_ratio: float = 1.0
+    strategy: str = "heuristic"
+    similar_incident_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

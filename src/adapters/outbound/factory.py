@@ -6,6 +6,10 @@ from src.adapters.outbound.langgraph_duplicate_detector import (
     HeuristicDuplicateDetector,
     LangGraphDuplicateDetector,
 )
+from src.adapters.outbound.langgraph_triage_agent import (
+    LangGraphTriageAgent,
+    RuleBasedTriageClassifier,
+)
 from src.adapters.outbound.postgres_repository import PostgresIncidentRepository
 from src.adapters.outbound.pgvector_semantic_store import PgVectorIncidentSemanticStore
 from src.adapters.outbound.sqlite_repository import SQLiteIncidentRepository
@@ -38,24 +42,33 @@ def create_incident_service(database_url: str | None = None) -> IncidentService:
     )
     repository = create_repository(url)
     heuristic_detector = HeuristicDuplicateDetector(repository)
+    api_key = os.getenv("GEMINI_API_KEY")
+    semantic_store = None
+    duplicate_detector = heuristic_detector
 
-    if url.startswith(("postgresql://", "postgres://")):
-        api_key = os.getenv("GEMINI_API_KEY")
-        if api_key:
-            semantic_store = PgVectorIncidentSemanticStore(url)
-            detector = LangGraphDuplicateDetector(
-                semantic_store,
-                heuristic_detector,
-                model_name=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-                api_key=api_key,
-            )
-            return IncidentService(
-                repository,
-                semantic_store=semantic_store,
-                duplicate_detector=detector,
-            )
+    if url.startswith(("postgresql://", "postgres://")) and api_key:
+        semantic_store = PgVectorIncidentSemanticStore(url)
+        duplicate_detector = LangGraphDuplicateDetector(
+            semantic_store,
+            heuristic_detector,
+            model_name=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            api_key=api_key,
+        )
+
+    if api_key:
+        triage_classifier = LangGraphTriageAgent(
+            semantic_search=semantic_store,
+            model_name=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            api_key=api_key,
+        )
+    else:
+        triage_classifier = RuleBasedTriageClassifier(
+            strategy="heuristic_fallback"
+        )
 
     return IncidentService(
         repository,
-        duplicate_detector=heuristic_detector,
+        semantic_store=semantic_store,
+        duplicate_detector=duplicate_detector,
+        triage_classifier=triage_classifier,
     )

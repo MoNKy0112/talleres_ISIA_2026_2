@@ -52,12 +52,16 @@ def create_mcp_server(service: IncidentService | None = None) -> MCPServer:
 
     @mcp.tool()
     def triage_incident(incident_id: str, raw_text: str) -> dict[str, Any]:
-        """Classify an incident report without persisting or changing any state.
+        """Classify an incident report without persisting or changing state.
 
         Use this tool when a caller needs an immediate severity, component,
         rationale, or responsible-team recommendation for a report, but does not
-        want to register an incident. The result is produced by the shared
-        IncidentOps service and follows its deterministic domain rules.
+        want to register an incident. The shared service may use the LangGraph
+        classifier with sanitized report text and up to three semantically
+        similar registered incidents as context; it does not consult external
+        playbooks or runbooks. When Gemini credentials are absent or the model
+        fails or returns invalid severity/team literals, deterministic
+        `classify_incident_report` fallback is used.
 
         Args:
             incident_id: Non-empty incident identifier to associate with this
@@ -68,13 +72,18 @@ def create_mcp_server(service: IncidentService | None = None) -> MCPServer:
         Returns:
             A JSON object containing `incident_id`, `severity`, `component`,
             `rationale`, `recommended_team`, `duplicate_group_key`, and
-            `consistency_ratio`. This operation does not create a database row.
+            `consistency_ratio`, `strategy`, and `similar_incident_ids` (a JSON
+            list with at most three historical IDs). `strategy` is
+            `langgraph_agent` for agent results, `heuristic_fallback` for
+            deterministic fallback, and `heuristic` for the domain default or
+            direct legacy rule use. This operation does not create a database row.
 
         Errors / Raises:
             ValidationError (reported as an MCP tool error) when either required
             string is empty or whitespace-only.
-            A service or model error may be reported as an MCP tool error; no
-            persistence connection is needed for this operation.
+            Invalid input is returned as a controlled MCP tool error before
+            classification or history lookup. Semantic-search failures alone do
+            not fail triage; model failures use deterministic fallback.
         """
         try:
             result = incident_service.triage_incident(
@@ -97,8 +106,11 @@ def create_mcp_server(service: IncidentService | None = None) -> MCPServer:
         Use this tool when a report should enter the incident lifecycle rather
         than receive triage-only advice. It persists the incident through the
         configured repository and returns the service's classification and
-        duplicate assessment. It does not accept a status override; new records
-        use the application default.
+        duplicate assessment. Classification may use sanitized text and up to
+        three similar historical incidents as context, without external
+        playbooks or runbooks. Missing Gemini credentials, provider failure, or
+        invalid model severity/team values cause deterministic fallback. It does
+        not accept a status override; new records use the application default.
 
         Args:
             title: Required, non-empty human-readable incident title.
@@ -115,7 +127,11 @@ def create_mcp_server(service: IncidentService | None = None) -> MCPServer:
             A JSON object with the created incident's identifier, title, raw
             report, component, severity, rationale, recommended team, duplicate
             key, consistency ratio, status, ISO 8601 `created_at`, `is_duplicate`,
-            and `duplicate_of` identifiers.
+            and `duplicate_of` identifiers, plus `triage_strategy` and
+            `similar_incident_ids` (a JSON list with at most three historical
+            IDs). Creation strategy is `langgraph_agent` for an agent result,
+            `heuristic_fallback` for deterministic fallback, or `heuristic` for
+            direct/legacy deterministic use.
 
         Errors / Raises:
             ValidationError (reported as an MCP tool error) for blank title or
@@ -136,7 +152,10 @@ def create_mcp_server(service: IncidentService | None = None) -> MCPServer:
             )
         except Exception as exc:
             raise ToolError(str(exc)) from exc
-        return _serialize_result(result)
+        payload = asdict(result)
+        payload["triage_strategy"] = payload.pop("strategy")
+        payload["similar_incident_ids"] = list(result.similar_incident_ids)
+        return _serialize_result(payload)
 
     @mcp.tool()
     def get_active_incidents_summary(

@@ -198,8 +198,12 @@ def test_bdd_cli_create_matches_http_classification_and_duplicate_fields(monkeyp
     repository = SQLiteIncidentRepository()
     cli_repository = SQLiteIncidentRepository()
     client = _client(repository)
+    import src.adapters.inbound.cli as cli_module
+
     monkeypatch.setattr(
-        "src.adapters.inbound.cli.create_repository", lambda: cli_repository
+        cli_module,
+        "create_incident_service",
+        lambda: IncidentService(cli_repository),
     )
     request = {
         "title": "Pagos devuelve 502",
@@ -240,6 +244,8 @@ def test_bdd_cli_create_matches_http_classification_and_duplicate_fields(monkeyp
         "status",
         "is_duplicate",
         "duplicate_of",
+        "triage_strategy",
+        "similar_incident_ids",
     ):
         assert cli_body[key] == http_body[key]
 

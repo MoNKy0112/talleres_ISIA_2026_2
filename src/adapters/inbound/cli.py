@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 import typer
 
-from src.adapters.outbound.factory import create_repository
+from src.adapters.outbound.factory import create_incident_service, create_repository
 from src.application.services import (
     IncidentNotFoundError,
     IncidentService,
@@ -27,7 +27,7 @@ def triage(
     raw_text: str | None = typer.Option(None, "--raw-text"),
 ) -> None:
     """Clasifica y enruta un reporte sin persistirlo."""
-    service = IncidentService()
+    service = create_incident_service()
     try:
         result = service.triage_incident(
             incident_id=incident_id if incident_id is not None else "",
@@ -100,7 +100,7 @@ def create(
     """Registra un incidente clasificado y devuelve el resultado en JSON."""
     try:
         parsed_created_at = _parse_datetime(created_at) if created_at else None
-        result = IncidentService(create_repository()).create_incident(
+        result = create_incident_service().create_incident(
             title=title if title is not None else "",
             raw_text=raw_text if raw_text is not None else "",
             incident_id=incident_id,
@@ -110,7 +110,10 @@ def create(
     except (ValidationError, ValueError) as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=1) from exc
-    typer.echo(json.dumps(asdict(result), ensure_ascii=False, default=_json_default))
+    payload = asdict(result)
+    payload["triage_strategy"] = payload.pop("strategy")
+    payload["similar_incident_ids"] = list(result.similar_incident_ids)
+    typer.echo(json.dumps(payload, ensure_ascii=False, default=_json_default))
 
 
 @app.command()

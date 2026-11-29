@@ -7,7 +7,16 @@ from src.domain.models import (
     Incident,
     IncidentStatus,
     SimilarIncidentMatch,
+    TriageResult,
 )
+
+
+@runtime_checkable
+class TriageClassifierPort(Protocol):
+    """Contrato para clasificadores sustituibles de reportes de incidentes."""
+
+    def classify(self, incident_id: str, raw_text: str) -> TriageResult:
+        """Clasifica un reporte sin decidir la política de uso de persistencia."""
 
 
 @runtime_checkable

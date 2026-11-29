@@ -3,6 +3,7 @@
 - **Fecha**: 2026-11-23
 - **Autor(es)**: [Nombre del Ingeniero / Equipo]
 - **Reemplaza a**: *(Opcional: `ADR-XXX`, parcial o totalmente)*
+- **Reemplazado por**: Parcialmente por ADR-005, respecto a la restricción de triaje exclusivamente determinista.
 ---
 ## 1. Contexto y Problema
 

@@ -17,6 +17,7 @@ from src.domain.models import (
     IncidentStatus,
     SimilarIncidentMatch,
 )
+from src.adapters.outbound.sensitive_data import redact_sensitive_text
 
 _EMBEDDING_DIMENSIONS = 768
 _DUPLICATE_SIMILARITY_THRESHOLD = 0.80
@@ -217,7 +218,7 @@ class PgVectorIncidentSemanticStore(
         )
 
     def _embed(self, text: str) -> list[float]:
-        vector = self._embeddings.embed_query(text)
+        vector = self._embeddings.embed_query(redact_sensitive_text(text))
         if len(vector) != _EMBEDDING_DIMENSIONS:
             raise ValueError(
                 "El proveedor debe devolver embeddings de "
