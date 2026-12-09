@@ -17,3 +17,4 @@ ban-relative-imports = "parents"
 "src.adapters.outbound.pgvector_semantic_store" = { msg = "Inbound adapters must compose concrete outbound adapters through src.adapters.outbound.factory." }
 "src.adapters.outbound.langgraph_duplicate_detector" = { msg = "Inbound adapters must compose concrete outbound adapters through src.adapters.outbound.factory." }
 "src.adapters.outbound.langgraph_triage_agent" = { msg = "Inbound adapters must compose concrete outbound adapters through src.adapters.outbound.factory." }
+"mlflow" = { msg = "Inbound adapters must use the outbound factory, not evaluation or tracking integrations." }

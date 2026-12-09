@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import json
 
 from fastapi.testclient import TestClient
-import pytest
 from typer.testing import CliRunner
 
 from src.adapters.inbound.api.app import create_app

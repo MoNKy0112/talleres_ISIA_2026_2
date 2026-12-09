@@ -18,4 +18,5 @@ ban-relative-imports = "parents"
 "langchain_core" = { msg = "Domain code must not depend on LangChain integrations." }
 "langchain_google_genai" = { msg = "Domain code must not depend on provider integrations." }
 "pgvector" = { msg = "Domain code must not depend on vector database integrations." }
+"mlflow" = { msg = "Domain code must not depend on evaluation or tracking integrations." }
 

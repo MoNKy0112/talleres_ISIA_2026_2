@@ -17,3 +17,4 @@ ban-relative-imports = "parents"
 "langchain_core" = { msg = "Application code must use ports, not LangChain integrations." }
 "langchain_google_genai" = { msg = "Application code must use ports, not provider integrations." }
 "pgvector" = { msg = "Application code must use ports, not vector database integrations." }
+"mlflow" = { msg = "Application code must use ports, not evaluation or tracking integrations." }
