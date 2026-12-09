@@ -14,3 +14,6 @@ Preparar una ejecución reproducible en contenedores con una base de datos relac
 
 ## H005 — Triaje agéntico con respaldo determinista
 Sustituir las reglas literales de severidad, componente, equipo y correlación por un agente que consulte incidentes similares, con respaldo determinista automático en REST, CLI y MCP.
+
+## H006 — Evaluación Sistemática de Agentes (Graders & Evals)
+Disponer de una suite reproducible que compare cuantitativamente clasificadores deterministas heredados y agentes LangGraph mediante métricas exactas y calidad de justificación con LLM-as-a-Judge sobre una plataforma autohospedada en contenedores.

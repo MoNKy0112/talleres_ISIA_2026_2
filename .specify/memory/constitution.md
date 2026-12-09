@@ -1,22 +1,19 @@
 <!--
 Sync Impact Report
-- Version: 1.1.0 -> 2.0.0
+- Version: 2.0.0 -> 2.1.0
 - Modified principles:
-  - I. Deterministic Domain Authority -> I. Pure Domain and Deterministic Baseline:
-    classification may use an outbound AI adapter while retaining deterministic
-    domain behavior and fallback.
-  - II. Strict Hexagonal Boundaries: explicitly governs LLM, LangGraph, and MCP
-    dependency boundaries and Ruff TID251/TID252 enforcement.
-  - III. Shared Use Cases, Multiple Inbound Adapters: requires classification
-    metadata parity across REST, CLI, and MCP.
-  - V. Verifiable Quality: requires the automated suite to run fully offline with
-    test doubles for LLM and semantic services.
-- Added sections: Core Principle VI. AI Classification with Deterministic Fallback
+  - II. Strict Hexagonal Boundaries: evaluation dependencies are isolated in
+    evals/; mlflow remains forbidden in domain, application, and inbound layers.
+  - V. Verifiable Quality: adds offline evaluation tests and periodic human audits.
+- Added sections:
+  - Core Principle VII. Isolated, Reproducible Agent Evaluation.
 - Removed sections: None
 - Follow-up TODOs:
   - Original ratification date remains unknown.
   - ADR-001 is referenced by ADR-004 as partially replaced, but its historical
     file was not found under docs/adr/.
+  - ADR-006 exists at docs/adr/006-plataforma-evaluacion-agentes-mlflow.md and is
+    synchronized with the evaluation isolation and quality principles.
 -->
 
 # IncidentOps Constitution
@@ -56,6 +53,12 @@ on domain, and domain has no outward dependency. Adapters MUST NOT make the doma
 or application depend on FastAPI, Typer, storage implementations, or transport
 schemas. Ruff MUST enforce forbidden layer imports with `TID251` and
 `TID252`, including prohibitions on LLM SDKs, LangGraph, and MCP in `src/domain/`.
+
+Evaluation code and dependencies MUST reside outside the business core, in
+`evals/`. Ruff MUST prohibit `mlflow` imports through `TID251` in
+`src/domain/`, `src/application/`, and `src/adapters/inbound/`. Evaluation
+instrumentation MUST NOT introduce imports from evaluation tooling into these
+layers.
 
 ### III. Shared Use Cases, Multiple Inbound Adapters
 REST, CLI, and MCP adapters MUST delegate to the same application use cases.
@@ -100,23 +103,42 @@ case. Hexagonal import boundaries MUST be checked statically as part of quality
 verification.
 
 The automated test suite and its required CI quality gates MUST run 100% offline.
-Tests of LLM classification, embeddings, and semantic search MUST use deterministic
-test doubles and MUST NOT require external APIs, live LLM credentials, or Docker.
-Tests that require external services MUST be optional and MUST NOT be prerequisites
-for the standard offline suite.
+Tests of LLM classification, embeddings, semantic search, and evaluation tooling
+MUST use deterministic test doubles and MUST NOT require external APIs, live LLM
+credentials, Docker, or an MLflow server. Tests that require external services
+MUST be optional and MUST NOT be prerequisites for the standard offline suite.
 
 ### VI. AI Classification with Deterministic Fallback
 AI-based classifiers MUST reside in `src/adapters/outbound/` and implement
 `TriageClassifierPort` defined in the application layer. The LangGraph triage
 agent MUST use a `StateGraph`, `ChatGoogleGenerativeAI`, and historical similar
-incidents retrieved through `IncidentSemanticSearchPort`; it MUST NOT depend on
-external playbooks or runbooks.
+incidents retrieved through `IncidentSemanticSearchPort`; it MUST NOT depend
+on external playbooks or runbooks.
 
 The application composition MUST retain `RuleBasedTriageClassifier` as an
 automatic deterministic fallback whenever AI classification fails, times out,
 or lacks credentials. Classifier results MUST include `strategy` and
 `similar_incident_ids`, and REST, CLI, and MCP MUST expose those fields through
 their shared use case.
+
+### VII. Isolated, Reproducible Agent Evaluation
+Agent evaluations MUST compare deterministic legacy classifiers with LangGraph
+agents using reproducible datasets and structured result contracts. Each
+evaluation MUST combine deterministic scorers over those contracts with a
+parameterized LLM-as-a-Judge; the judge model MUST be configurable through
+`GEMINI_JUDGE_MODEL`.
+
+Evaluation services MUST run in dedicated Docker Compose services under the
+`eval` profile, isolated from the operational `db` service and its data. Running
+or resetting an evaluation MUST NOT alter the operational database. Evaluation
+code MUST remain outside `src/` and MUST NOT couple the business core to MLflow
+or judge implementations.
+
+Evaluation quality MUST include 100% offline unit tests in `tests/` using
+in-memory fakes and stubs for evaluation services and judge construction.
+Evaluation results and judge rationales MUST be audited periodically against
+human judgments to detect drift, unsupported rationale, and systematic scorer
+errors.
 
 ## Technology Constraints
 
@@ -130,6 +152,11 @@ their shared use case.
   of those SDKs.
 - Docker Compose is the production topology for separate API and PostgreSQL
   services; the database service uses `postgres:16-alpine`.
+- Evaluation services MUST be separate containers enabled only by
+  `profiles: ["eval"]`; they MUST use a dedicated evaluation database and MUST
+  leave the operational `db` database untouched.
+- MLflow MAY be used in `evals/` for evaluation and tracking, but MUST NOT be
+  imported from `src/domain/`, `src/application/`, or `src/adapters/inbound/`.
 
 ## Quality Gates
 
@@ -140,9 +167,12 @@ their shared use case.
   where those checks use offline doubles in the required suite.
 - Acceptance coverage MUST express behavior as BDD scenarios; adapter tests MUST
   exercise the shared use case rather than substitute business logic.
-- Tests for AI classification and semantic retrieval MUST use deterministic
-  offline doubles and MUST NOT invoke Google AI, require real credentials, or
-  require Docker.
+- Tests for AI classification, semantic retrieval, and evaluation tooling MUST
+  use deterministic offline doubles and MUST NOT invoke Google AI, MLflow
+  services, require real credentials, or require Docker.
+- Evaluation datasets MUST have reproducible expected outcomes; deterministic
+  scorers MUST check structured contracts, while judge-based quality MUST be
+  periodically reviewed against human assessments.
 
 ## Governance
 
@@ -150,11 +180,11 @@ This constitution governs architecture and quality requirements; implementation
 plans and runtime instructions MUST remain consistent with it. Amendments MUST be
 reviewed, update this document, and explain their effect on existing principles.
 Compliance MUST be reviewed for changes to domain rules, dependency direction,
-adapters, persistence, AI integrations, and quality gates. Exceptions MUST be
-justified, scoped, and recorded in an ADR.
+adapters, persistence, AI integrations, evaluation infrastructure, and quality
+gates. Exceptions MUST be justified, scoped, and recorded in an ADR.
 
 Constitution versions use semantic versioning: MAJOR for incompatible principle
 removals or redefinitions, MINOR for new or materially expanded principles or
 sections, and PATCH for clarifications and non-semantic edits.
 
-**Version**: 2.0.0 | **Ratified**: TODO(RATIFICATION_DATE): original adoption date unknown | **Last Amended**: 2026-11-28
+**Version**: 2.1.0 | **Ratified**: TODO(RATIFICATION_DATE): original adoption date unknown | **Last Amended**: 2026-12-09
