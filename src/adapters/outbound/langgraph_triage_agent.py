@@ -17,6 +17,7 @@ from src.domain.models import (
 )
 from src.domain.triage_rules import classify_incident_report
 from src.adapters.outbound.sensitive_data import redact_sensitive_text
+from src.adapters.outbound.observability import configure_mlflow_tracing
 
 
 class _TriageDecision(BaseModel):
@@ -66,6 +67,7 @@ class LangGraphTriageAgent(TriageClassifierPort):
         model_name: str = "gemini-2.5-flash",
         api_key: str | None = None,
     ) -> None:
+        configure_mlflow_tracing()
         self._semantic_search = semantic_search
         self._llm = llm
         self._model_name = model_name

@@ -10,6 +10,7 @@ from src.adapters.outbound.langgraph_triage_agent import (
     LangGraphTriageAgent,
     RuleBasedTriageClassifier,
 )
+from src.adapters.outbound.observability import configure_mlflow_tracing
 from src.adapters.outbound.postgres_repository import PostgresIncidentRepository
 from src.adapters.outbound.pgvector_semantic_store import PgVectorIncidentSemanticStore
 from src.adapters.outbound.sqlite_repository import SQLiteIncidentRepository
@@ -37,6 +38,7 @@ def create_repository(database_url: str | None = None) -> IncidentRepositoryPort
 
 def create_incident_service(database_url: str | None = None) -> IncidentService:
     """Compose repositories and optional semantic capabilities for the service."""
+    configure_mlflow_tracing()
     url = database_url if database_url is not None else os.getenv(
         "DATABASE_URL", "sqlite:///:memory:"
     )
