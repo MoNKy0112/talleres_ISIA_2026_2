@@ -125,30 +125,29 @@ class PgVectorIncidentSemanticStore(
             raise ValueError("min_similarity debe estar entre 0.0 y 1.0.")
 
         embedding = self._embed(query_text)
-        predicates: list[str] = []
-        filter_parameters: list[object] = []
         if only_open:
-            open_statuses = sorted(OPEN_DUPLICATE_STATUSES)
-            placeholders = ", ".join("%s" for _ in open_statuses)
-            predicates.append(f"status IN ({placeholders})")
-            filter_parameters.extend(open_statuses)
-        if exclude_incident_id is not None:
-            predicates.append("incident_id <> %s")
-            filter_parameters.append(exclude_incident_id)
-        predicates.append("1 - (embedding <=> %s::vector) >= %s")
-        where_clause = f"WHERE {' AND '.join(predicates)}"
-        parameters = (
-            embedding,
-            *filter_parameters,
-            embedding,
-            min_similarity,
-            embedding,
-            limit,
-        )
-
-        with self._connection() as connection:
-            rows = connection.execute(
-                f"""
+            status_query = """
+                SELECT incident_id, title, component, status, raw_text,
+                       1 - (embedding <=> %s::vector) AS similarity_score
+                FROM incident_embeddings
+                WHERE status = ANY(%s)
+                  AND 1 - (embedding <=> %s::vector) >= %s
+                  AND (%s IS NULL OR incident_id <> %s)
+                ORDER BY embedding <=> %s::vector
+                LIMIT %s
+            """
+            status_parameters = (
+                embedding,
+                list(sorted(OPEN_DUPLICATE_STATUSES)),
+                embedding,
+                min_similarity,
+                exclude_incident_id,
+                exclude_incident_id,
+                embedding,
+                limit,
+            )
+        else:
+            status_query = """
                 SELECT
                     incident_id,
                     title,
@@ -157,12 +156,22 @@ class PgVectorIncidentSemanticStore(
                     raw_text,
                     1 - (embedding <=> %s::vector) AS similarity_score
                 FROM incident_embeddings
-                {where_clause}
+                WHERE 1 - (embedding <=> %s::vector) >= %s
+                  AND (%s IS NULL OR incident_id <> %s)
                 ORDER BY embedding <=> %s::vector
                 LIMIT %s
-                """,
-                parameters,
-            ).fetchall()
+            """
+            status_parameters = (
+                embedding,
+                min_similarity,
+                exclude_incident_id,
+                exclude_incident_id,
+                embedding,
+                limit,
+            )
+
+        with self._connection() as connection:
+            rows = connection.execute(status_query, status_parameters).fetchall()
 
         return [
             SimilarIncidentMatch(

@@ -17,3 +17,6 @@ Sustituir las reglas literales de severidad, componente, equipo y correlación p
 
 ## H006 — Evaluación Sistemática de Agentes (Graders & Evals)
 Disponer de una suite reproducible que compare cuantitativamente clasificadores deterministas heredados y agentes LangGraph mediante métricas exactas y calidad de justificación con LLM-as-a-Judge sobre una plataforma autohospedada en contenedores.
+
+## H007 — Endurecimiento de Seguridad en Adaptadores y Quality Gates
+Implementar defensa en profundidad en adaptadores frente a V1–V4 mediante guardrails en agentes, una frontera MCP segura, controles OWASP en FastAPI, un Dockerfile no-root y análisis estático `ruff --select S` en CI, sin comprometer la pureza de `src/domain/`.

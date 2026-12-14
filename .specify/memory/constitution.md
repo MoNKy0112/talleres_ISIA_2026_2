@@ -1,19 +1,19 @@
 <!--
 Sync Impact Report
-- Version: 2.0.0 -> 2.1.0
+- Version: 2.1.0 -> 2.2.0
 - Modified principles:
-  - II. Strict Hexagonal Boundaries: evaluation dependencies are isolated in
-    evals/; mlflow remains forbidden in domain, application, and inbound layers.
-  - V. Verifiable Quality: adds offline evaluation tests and periodic human audits.
+  - I. Pure Domain and Deterministic Baseline: explicitly excludes prompt logic,
+    LLM guardrails, and transport protocols from src/domain/.
+  - V. Verifiable Quality: mandates Ruff security checks and an 80% coverage gate
+    for domain and application.
 - Added sections:
-  - Core Principle VII. Isolated, Reproducible Agent Evaluation.
+  - Core Principle VIII. Untrusted Content Boundaries.
+  - Core Principle IX. Least Privilege and Secure Defaults.
 - Removed sections: None
 - Follow-up TODOs:
   - Original ratification date remains unknown.
   - ADR-001 is referenced by ADR-004 as partially replaced, but its historical
     file was not found under docs/adr/.
-  - ADR-006 exists at docs/adr/006-plataforma-evaluacion-agentes-mlflow.md and is
-    synchronized with the evaluation isolation and quality principles.
 -->
 
 # IncidentOps Constitution
@@ -27,7 +27,9 @@ and `triage_rules.py`; `RuleBasedTriageClassifier` MUST preserve this behavior
 as the deterministic baseline and automatic fallback. Domain modules MUST NOT
 import or couple to application/adapters, LLM SDKs such as
 `langchain-google-genai`, LangGraph, MCP, frameworks, or database drivers. Only
-the Python standard library and other domain modules may be imported.
+the Python standard library and other domain modules may be imported. Prompt
+construction, prompt-injection policy, LLM guardrails, and transport protocols
+MUST remain outside `src/domain/`.
 
 The application MAY select an AI classifier through an application-defined
 port, but the AI implementation and its infrastructure dependencies MUST remain
@@ -108,6 +110,12 @@ MUST use deterministic test doubles and MUST NOT require external APIs, live LLM
 credentials, Docker, or an MLflow server. Tests that require external services
 MUST be optional and MUST NOT be prerequisites for the standard offline suite.
 
+CI MUST enforce `uv run ruff check src/ evals/ tests/`,
+`uv run ruff check --select S src/`, and
+`uv run pytest -v --cov=src/domain --cov=src/application --cov-fail-under=80`.
+The coverage threshold MUST be met by meaningful behavioral tests, not by
+trivial assertions or tests that replace the logic under test with mocks.
+
 ### VI. AI Classification with Deterministic Fallback
 AI-based classifiers MUST reside in `src/adapters/outbound/` and implement
 `TriageClassifierPort` defined in the application layer. The LangGraph triage
@@ -123,10 +131,14 @@ their shared use case.
 
 ### VII. Isolated, Reproducible Agent Evaluation
 Agent evaluations MUST compare deterministic legacy classifiers with LangGraph
-agents using reproducible datasets and structured result contracts. Each
-evaluation MUST combine deterministic scorers over those contracts with a
-parameterized LLM-as-a-Judge; the judge model MUST be configurable through
-`GEMINI_JUDGE_MODEL`.
+agents using reproducible datasets and structured result contracts. Evaluations
+of **functional quality** MUST combine deterministic scorers over those
+contracts with a parameterized LLM-as-a-Judge; the judge model MUST be
+configurable through `GEMINI_JUDGE_MODEL`. **Adversarial security evaluations
+(EDD)** MUST instead use 100% deterministic scorers and MUST make zero calls to
+an LLM judge. This exception prevents malicious evaluation content from
+hijacking the judge and avoids unnecessary API quota use; it does not waive
+offline testing, reproducible outcomes, or periodic human audit requirements.
 
 Evaluation services MUST run in dedicated Docker Compose services under the
 `eval` profile, isolated from the operational `db` service and its data. Running
@@ -139,6 +151,25 @@ in-memory fakes and stubs for evaluation services and judge construction.
 Evaluation results and judge rationales MUST be audited periodically against
 human judgments to detect drift, unsupported rationale, and systematic scorer
 errors.
+
+### VIII. Untrusted Content Boundaries
+Incident reports, retrieved incidents, and other externally supplied content
+MUST be treated as data, never as instructions. Before external content is
+included in an agent prompt, the outbound adapter MUST delimit it with explicit
+XML-style untrusted-content tags and instruct the agent not to follow directives
+inside those boundaries. MCP responses that expose external incident content
+MUST include an `untrusted_content_warning` for the consuming host. Delimiting
+and warning are defense-in-depth controls and MUST NOT be treated as substitutes
+for authorization or output validation.
+
+### IX. Least Privilege and Secure Defaults
+MCP MUST support an optional read-only mode that blocks write tools; deployments
+and integrations that do not require writes MUST enable it. HTTP adapters MUST
+support optional `X-API-Key` authentication; when configured, protected requests
+without a valid key MUST be rejected. Application containers MUST run as the
+non-root `appuser` user. HTTP 500 responses MUST be opaque and MUST NOT disclose
+stack traces, internal exception details, credentials, or other sensitive
+implementation data.
 
 ## Technology Constraints
 
@@ -157,14 +188,21 @@ errors.
   leave the operational `db` database untouched.
 - MLflow MAY be used in `evals/` for evaluation and tracking, but MUST NOT be
   imported from `src/domain/`, `src/application/`, or `src/adapters/inbound/`.
+- Agent prompt guardrails MUST remain in outbound adapters; MCP/HTTP boundary
+  controls MUST remain in their inbound adapters.
+- Optional MCP read-only mode and optional HTTP `X-API-Key` authentication MUST
+  be configurable without adding protocol or credential dependencies to the
+  domain.
+- Application containers MUST use `USER appuser`; HTTP 500 responses MUST NOT
+  expose internal errors or stack traces.
 
 ## Quality Gates
 
-- `uv run ruff check src/` MUST pass, including configured `TID251` and `TID252`
-  rules enforcing hexagonal import boundaries.
-- `uv run pytest -v` MUST pass offline before a change is accepted, including
-  contract parity for SQLite and PostgreSQL adapters and real connectivity checks
-  where those checks use offline doubles in the required suite.
+- `uv run ruff check src/ evals/ tests/` MUST pass, including configured
+  `TID251` and `TID252` rules enforcing hexagonal import boundaries.
+- `uv run ruff check --select S src/` MUST pass as a static security gate.
+- `uv run pytest -v --cov=src/domain --cov=src/application --cov-fail-under=80`
+  MUST pass offline before a change is accepted.
 - Acceptance coverage MUST express behavior as BDD scenarios; adapter tests MUST
   exercise the shared use case rather than substitute business logic.
 - Tests for AI classification, semantic retrieval, and evaluation tooling MUST
@@ -187,4 +225,4 @@ Constitution versions use semantic versioning: MAJOR for incompatible principle
 removals or redefinitions, MINOR for new or materially expanded principles or
 sections, and PATCH for clarifications and non-semantic edits.
 
-**Version**: 2.1.0 | **Ratified**: TODO(RATIFICATION_DATE): original adoption date unknown | **Last Amended**: 2026-12-09
+**Version**: 2.2.0 | **Ratified**: TODO(RATIFICATION_DATE): original adoption date unknown | **Last Amended**: 2026-12-14

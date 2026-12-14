@@ -2,8 +2,10 @@
 
 from dataclasses import asdict
 from datetime import datetime, timezone
+import hmac
+import os
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from src.adapters.inbound.api.schemas import (
@@ -22,6 +24,19 @@ from src.application.services import (
     ValidationError,
 )
 
+_INTERNAL_ERROR_DETAIL = "Error interno inesperado al procesar la solicitud."
+
+
+def _verify_optional_api_key(
+    api_key: str | None = Header(default=None, alias="X-API-Key"),
+) -> None:
+    """Require a constant-time matching key only when authentication is enabled."""
+    expected_key = os.getenv("INCIDENTOPS_API_KEY", "")
+    if not expected_key:
+        return
+    if api_key is None or not hmac.compare_digest(api_key, expected_key):
+        raise HTTPException(status_code=401, detail="Credencial API inválida.")
+
 
 def create_app(service: IncidentService | None = None) -> FastAPI:
     """Construye la API; permite inyectar el caso de uso en pruebas."""
@@ -29,6 +44,13 @@ def create_app(service: IncidentService | None = None) -> FastAPI:
         service if service is not None else create_incident_service()
     )
     api = FastAPI(title="IncidentOps API")
+
+    @api.exception_handler(Exception)
+    async def unexpected_exception_handler(_request, _exception: Exception):
+        return JSONResponse(
+            status_code=500,
+            content={"detail": _INTERNAL_ERROR_DETAIL},
+        )
 
     @api.get(
         "/health",
@@ -51,6 +73,7 @@ def create_app(service: IncidentService | None = None) -> FastAPI:
         "/api/v1/incidents/triage",
         response_model=TriageResponse,
         status_code=200,
+        dependencies=[Depends(_verify_optional_api_key)],
     )
     def triage_incident(request: TriageRequest) -> TriageResponse:
         try:
@@ -69,6 +92,7 @@ def create_app(service: IncidentService | None = None) -> FastAPI:
         "/api/v1/incidents/summary",
         response_model=ActiveIncidentsSummaryResponse,
         status_code=200,
+        dependencies=[Depends(_verify_optional_api_key)],
     )
     def active_incidents_summary(
         component: str | None = Query(None),
@@ -97,6 +121,7 @@ def create_app(service: IncidentService | None = None) -> FastAPI:
         "/api/v1/incidents",
         response_model=IncidentCreatedResponse,
         status_code=201,
+        dependencies=[Depends(_verify_optional_api_key)],
     )
     def create_incident(request: CreateIncidentRequest) -> IncidentCreatedResponse:
         try:
@@ -120,6 +145,7 @@ def create_app(service: IncidentService | None = None) -> FastAPI:
         "/api/v1/incidents/{incident_id}/sla",
         response_model=SLAEvaluationResponse,
         status_code=200,
+        dependencies=[Depends(_verify_optional_api_key)],
     )
     def evaluate_incident_sla(
         incident_id: str,

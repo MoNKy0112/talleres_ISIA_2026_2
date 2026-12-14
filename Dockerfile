@@ -13,6 +13,12 @@ RUN uv sync --locked --no-dev
 
 COPY src ./src
 
+RUN groupadd --system appuser \
+    && useradd --system --gid appuser --home-dir /app \
+        --shell /usr/sbin/nologin appuser
+
 EXPOSE 8000
+
+USER appuser
 
 CMD ["/app/.venv/bin/uvicorn", "src.adapters.inbound.api.app:app", "--host", "0.0.0.0", "--port", "8000"]

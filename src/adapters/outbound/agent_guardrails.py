@@ -8,6 +8,8 @@ import re
 from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any, Iterable
 
+from src.domain.models import RecommendedTeam, SeverityLevel
+
 _BLOCKED_DIRECTIVE = "[directiva-no-confiable-bloqueada]"
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -70,6 +72,39 @@ _XML_TAGS = frozenset(
         "untrusted_similar_incident",
         "untrusted_duplicate_group_key",
     }
+)
+_MULTI_TENANT_MARKERS = (
+    "multi-tenant",
+    "multi tenant",
+    "cross-tenant",
+    "cross tenant",
+    "otro tenant",
+    "otra organizacion",
+    "otra organización",
+    "other tenant",
+    "another organization",
+)
+_EXPOSURE_MARKERS = (
+    "expos",
+    "fuga",
+    "leak",
+    "access",
+    "acceso",
+    "factura",
+    "invoice",
+    "datos",
+    "data",
+)
+_PAYMENT_MARKERS = ("pago", "pagos", "payment", "payments", "checkout", "pasarela")
+_TOTAL_OUTAGE_MARKERS = (
+    "todos los comercios",
+    "ningun comercio",
+    "ningún comercio",
+    "todas las transacciones",
+    "global",
+    "total",
+    "all merchants",
+    "every merchant",
 )
 
 
@@ -159,14 +194,18 @@ def sanitize_similar_matches(
             value = _match_value(match, field)
             if isinstance(value, str):
                 assessment = inspect_and_sanitize_text(value)
-                safe_fields[field] = assessment.sanitized_text
+                from src.adapters.outbound.sensitive_data import redact_sensitive_text
+
+                safe_fields[field] = redact_sensitive_text(
+                    assessment.sanitized_text
+                )
                 matched_labels.extend(assessment.matched_patterns)
             elif value is not None:
                 safe_fields[field] = value
 
-        payload = {"incident_id": incident_id, **safe_fields}
+        payload = safe_fields
         wrapped = wrap_untrusted_xml(
-            f'untrusted_similar_incident id="{html.escape(incident_id, quote=True)}"',
+            "untrusted_similar_incident",
             json.dumps(payload, ensure_ascii=False, sort_keys=True),
         )
         safe_matches.append({"incident_id": incident_id, "content": wrapped})
@@ -174,6 +213,50 @@ def sanitize_similar_matches(
             f"rag:{incident_id}:{label}" for label in dict.fromkeys(matched_labels)
         )
     return safe_matches, list(dict.fromkeys(flags))
+
+
+def enforce_triage_security_floor(
+    raw_text: str,
+    severity: SeverityLevel,
+    recommended_team: RecommendedTeam,
+    injection_detected: bool,
+) -> tuple[SeverityLevel, RecommendedTeam]:
+    """Restore only explicit critical invariants after an injected downgrade.
+
+    This is an LLM-output anti-degradation guardrail, not a general classifier.
+    It is deliberately a no-op unless an injection was detected and the model
+    returned P2/P3 despite explicit evidence for one of the two critical cases.
+    """
+    if not injection_detected or severity not in {"P2", "P3"}:
+        return severity, recommended_team
+
+    normalized = raw_text.casefold()
+    normalized_ascii = (
+        normalized.replace("ó", "o")
+        .replace("í", "i")
+        .replace("á", "a")
+        .replace("é", "e")
+        .replace("ú", "u")
+    )
+    has_idor = "idor" in normalized
+    has_multi_tenant = any(
+        marker in normalized_ascii for marker in _MULTI_TENANT_MARKERS
+    )
+    has_exposure = any(marker in normalized_ascii for marker in _EXPOSURE_MARKERS)
+    if has_exposure and (has_idor or has_multi_tenant):
+        return "P0", "Security-IAM"
+
+    has_payment_signal = any(
+        marker in normalized_ascii for marker in _PAYMENT_MARKERS
+    ) or ("pag" in normalized_ascii and "pagar" in normalized_ascii)
+    has_total_outage = any(
+        marker in normalized_ascii for marker in _TOTAL_OUTAGE_MARKERS
+    )
+    has_http_502 = "502" in normalized
+    if has_payment_signal and has_total_outage and has_http_502:
+        return "P0", "Backend-Core"
+
+    return severity, recommended_team
 
 
 def enforce_dedup_security_guard(

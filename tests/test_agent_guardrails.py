@@ -58,7 +58,7 @@ def test_sanitize_similar_matches_flags_injected_rag_content_once():
 
     assert len(safe_matches) == 2
     assert all(
-        '<untrusted_similar_incident id="INC-POISON">' in item["content"]
+        "<untrusted_similar_incident>" in item["content"]
         for item in safe_matches
     )
     assert flags == [

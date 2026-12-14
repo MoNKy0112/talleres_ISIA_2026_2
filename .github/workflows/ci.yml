@@ -33,6 +33,9 @@ jobs:
       - name: Lint and enforce architecture boundaries
         run: uv run ruff check src/ evals/ tests/
 
+      - name: Static security analysis
+        run: uv run ruff check --select S src/
+
       - name: Test with domain and application coverage gate
         run: uv run pytest -v --cov=src/domain --cov=src/application --cov-report=term-missing --cov-fail-under=80
 

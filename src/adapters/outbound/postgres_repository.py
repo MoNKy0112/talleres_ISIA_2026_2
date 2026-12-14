@@ -134,17 +134,20 @@ class PostgresIncidentRepository(IncidentRepositoryPort):
     ) -> list[Incident]:
         if not open_statuses:
             return []
-        placeholders = ", ".join("%s" for _ in open_statuses)
         with self._connection() as connection:
             rows = connection.execute(
-                f"""
+                """
                 SELECT * FROM incidents
-                WHERE status IN ({placeholders})
+                WHERE status = ANY(%s)
                   AND duplicate_group_key = %s
                   AND incident_id != %s
                 ORDER BY incident_id
                 """,
-                (*sorted(open_statuses), duplicate_group_key, exclude_incident_id),
+                (
+                    list(sorted(open_statuses)),
+                    duplicate_group_key,
+                    exclude_incident_id,
+                ),
             ).fetchall()
         return [_incident_from_row(row) for row in rows]
 

@@ -1,6 +1,7 @@
 """Repositorio SQLite que implementa el puerto de incidentes."""
 
 from datetime import datetime, timezone
+import json
 import sqlite3
 from typing import cast
 
@@ -134,16 +135,15 @@ class SQLiteIncidentRepository(IncidentRepositoryPort):
     ) -> list[Incident]:
         if not open_statuses:
             return []
-        status_placeholders = ", ".join("?" for _ in open_statuses)
         rows = self.connection.execute(
-            f"""
+            """
             SELECT * FROM incidents
-            WHERE status IN ({status_placeholders})
+            WHERE status IN (SELECT value FROM json_each(?))
               AND duplicate_group_key = ?
               AND incident_id != ?
             ORDER BY incident_id
             """,
-            (*sorted(open_statuses), duplicate_group_key, exclude_incident_id),
+            (json.dumps(sorted(open_statuses)), duplicate_group_key, exclude_incident_id),
         ).fetchall()
         return [_incident_from_row(row) for row in rows]
 

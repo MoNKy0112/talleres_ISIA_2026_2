@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.domain.models import IncidentStatus, RecommendedTeam, SeverityLevel
 
@@ -13,8 +13,8 @@ class TriageRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    incident_id: str
-    raw_text: str
+    incident_id: str = Field(max_length=64)
+    raw_text: str = Field(max_length=4000)
 
 
 class TriageResponse(BaseModel):
@@ -63,9 +63,9 @@ class CreateIncidentRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str
-    raw_text: str
-    incident_id: str | None = None
+    title: str = Field(max_length=200)
+    raw_text: str = Field(max_length=4000)
+    incident_id: str | None = Field(default=None, max_length=64)
     created_at: datetime | None = None
     status: IncidentStatus = "OPEN"
 
